@@ -40,7 +40,7 @@ jobs:
             value="${!key}"
             # Escape & and / and \ for sed
             escaped=$(printf '%s\n' "$value" | sed -e 's/[\/&]/\\&/g')
-            sed -i "s/__${key}__/${escaped}/g" index.html
+            sed -i "s/__${key}__/${escaped}/g" index.html doc.html
           done
 
       - name: Upload artifact

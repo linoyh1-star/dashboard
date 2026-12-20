@@ -32,9 +32,10 @@ function buildPayloads(tasks){
 }
 
 async function main(){
-  // GitHub runs scheduled jobs late (sometimes by hours), so the job runs often and
-  // sends whatever hasn't been sent yet today, from 08:00 Israel time onwards
-  if(MODE==='scheduled'&&hour<SEND_HOUR){console.log(`Israel hour is ${hour}, before ${SEND_HOUR} — skipping`);return;}
+  // GitHub runs scheduled jobs late (sometimes by hours), so the job runs often and sends whatever
+  // hasn't been sent yet. Task reminders wait for 08:00 Israel time; a client's signature or
+  // approval goes out on the next run
+  const taskTime=MODE!=='scheduled'||hour>=SEND_HOUR;
 
   admin.initializeApp({credential:admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT))});
   webpush.setVapidDetails('https://linoyh1-star.github.io/dashboard/',VAPID_PUBLIC_KEY,process.env.VAPID_PRIVATE_KEY);
@@ -51,7 +52,15 @@ async function main(){
     devices+=subs.length;
     // Tags already delivered today — a notification goes out once, however many times the job runs
     const log=logSnap.exists&&logSnap.data().date===today?logSnap.data().tags||[]:[];
-    const payloads=buildPayloads((tasksSnap.exists&&tasksSnap.data().value)||[]).filter(p=>MODE!=='scheduled'||!log.includes(p.tag));
+    const taskPayloads=taskTime?buildPayloads((tasksSnap.exists&&tasksSnap.data().value)||[]).filter(p=>MODE!=='scheduled'||!log.includes(p.tag)):[];
+    // Contracts signed / quotes approved since the last run
+    const docs=MODE==='test'?[]:(await db.collection('docs').where('owner','==',u.id).get()).docs
+      .filter(d=>{const x=d.data();return(x.status==='signed'||x.status==='approved')&&x.notifiedStatus!==x.status});
+    const docPayloads=docs.map(d=>{const x=d.data(),data=x.data||{};
+      return x.type==='contract'
+        ?{title:'✍️ הסכם נחתם!',body:`${data.client||'הלקוח'} חתמו על הסכם ההתקשרות`,tag:'doc-'+d.id,page:'contracts'}
+        :{title:'✅ הצעת מחיר אושרה',body:`${data.to||'הלקוח'} אישרו את הצעת המחיר ${data.no||''}`,tag:'doc-'+d.id,page:'contracts'}});
+    const payloads=[...docPayloads,...taskPayloads];
     if(!payloads.length)continue;
     pending+=payloads.length;
 
@@ -72,7 +81,10 @@ async function main(){
         }
       }
     }
-    if(MODE!=='test'&&delivered.size)await logRef.set({date:today,tags:[...new Set([...log,...delivered])]});
+    const taskTags=[...delivered].filter(t=>!t.startsWith('doc-'));
+    if(MODE!=='test'&&taskTags.length)await logRef.set({date:today,tags:[...new Set([...log,...taskTags])]});
+    // A document is announced once, as soon as it reached at least one device
+    for(const d of docs)if(delivered.has('doc-'+d.id))await d.ref.update({notifiedStatus:d.data().status});
     if(dead.size){
       removed+=dead.size;
       await pushRef.set({value:subs.filter(s=>!dead.has(s.endpoint)),updatedAt:admin.firestore.FieldValue.serverTimestamp()});

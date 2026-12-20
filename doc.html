@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>לינוי ניסים ונפלאות</title>
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&family=Rubik:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="docs.css">
+<style>
+body{margin:0;background:#F6F5F3;font-family:'Heebo',sans-serif}
+#app{padding:24px 0 48px}
+.msg{max-width:440px;margin:80px auto;padding:28px;text-align:center;font-family:'Heebo',sans-serif;color:#444;line-height:1.7;background:#fff;border-radius:14px}
+.msg img{height:70px;margin-bottom:12px}
+@media(max-width:640px){#app{padding:0}}
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" defer></script>
+<script>
+window.FIREBASE_CONFIG = {
+  apiKey: "__FIREBASE_API_KEY__",
+  authDomain: "__FIREBASE_AUTH_DOMAIN__",
+  projectId: "__FIREBASE_PROJECT_ID__",
+  storageBucket: "__FIREBASE_STORAGE_BUCKET__",
+  messagingSenderId: "__FIREBASE_MESSAGING_SENDER_ID__",
+  appId: "__FIREBASE_APP_ID__"
+};
+window.FIREBASE_READY = !window.FIREBASE_CONFIG.apiKey.startsWith('__FIREBASE');
+if (window.FIREBASE_READY) firebase.initializeApp(window.FIREBASE_CONFIG);
+</script>
+<script src="docs-render.js"></script>
+</head>
+<body>
+<div id="app"><div class="msg">טוען...</div></div>
+<script>
+(function(){
+  const app=document.getElementById('app');
+  const params=new URLSearchParams(location.search);
+  const id=params.get('id');
+  const LOCAL_KEY='biz_docs_local'; // used only when running without Firebase (local testing)
+
+  // ── storage: Firestore in production, localStorage when testing locally ──
+  const store=window.FIREBASE_READY?{
+    async get(id){const s=await firebase.firestore().collection('docs').doc(id).get();return s.exists?{id,...s.data()}:null},
+    async update(id,patch){await firebase.firestore().collection('docs').doc(id).update(patch)},
+    now:()=>firebase.firestore.FieldValue.serverTimestamp(),
+  }:{
+    async get(id){const all=JSON.parse(localStorage.getItem(LOCAL_KEY)||'{}');return all[id]?{id,...all[id]}:null},
+    async update(id,patch){const all=JSON.parse(localStorage.getItem(LOCAL_KEY)||'{}');all[id]={...all[id],...patch};localStorage.setItem(LOCAL_KEY,JSON.stringify(all))},
+    now:()=>new Date().toISOString(),
+  };
+
+  const message=html=>{app.innerHTML=`<div class="msg"><img src="assets/logo.png" alt=""><div>${html}</div></div>`};
+
+  async function load(){
+    if(!id){message('הקישור חסר. כדאי לבקש מלינוי לשלוח אותו שוב.');return}
+    let doc;
+    try{doc=await store.get(id)}catch(e){console.error(e);message('לא הצלחתי לטעון את המסמך. בדקו את החיבור לאינטרנט ונסו שוב.');return}
+    if(!doc){message('המסמך לא נמצא. ייתכן שהקישור שגוי או שהמסמך הוחלף בגרסה חדשה.');return}
+    document.title=(doc.type==='quote'?'הצעת מחיר':'הסכם התקשרות')+' · לינוי ניסים ונפלאות';
+    doc.type==='quote'?showQuote(doc):showContract(doc);
+  }
+
+  // ── PDF download for the client ──
+  async function download(doc,btn){
+    const label=btn.textContent;btn.disabled=true;btn.textContent='מכין קובץ...';
+    try{
+      const blob=await LDocs.pdfBlob(doc);
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=LDocs.fileName(doc);a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    }catch(e){console.error(e);alert('לא הצלחתי להכין את הקובץ. אפשר לנסות שוב.')}
+    btn.disabled=false;btn.textContent=label;
+  }
+
+  // ── QUOTE ──
+  function showQuote(doc){
+    const approved=doc.status==='approved';
+    const contractLink=doc.contractId?`doc.html?id=${encodeURIComponent(doc.contractId)}`:'';
+    const action=approved
+      ?`<div class="d-done"><div class="big">🎉</div><h2 style="font-size:20px;margin-top:6px">ההצעה אושרה, תודה!</h2>
+         <p style="color:var(--t2);margin-top:4px">${contractLink?'השלב הבא הוא הסכם ההתקשרות.':'לינוי תשלח לכם בקרוב את הסכם ההתקשרות לחתימה.'}</p></div>
+         ${contractLink?`<a class="d-cta" href="${contractLink}">להסכם ההתקשרות ←</a>`:''}`
+      :`<button class="d-cta" id="d-approve">מאשר/ת את ההצעה</button>`;
+    app.innerHTML=LDocs.quote(doc,{action:action+`<button class="d-cta ghost" id="d-pdf">הורדת ההצעה כ-PDF</button>`});
+    document.getElementById('d-pdf').onclick=e=>download(doc,e.currentTarget);
+    const ap=document.getElementById('d-approve');
+    if(ap)ap.onclick=async()=>{
+      ap.disabled=true;ap.textContent='שולח...';
+      try{await store.update(doc.id,{status:'approved',approvedAt:store.now()});showQuote({...doc,status:'approved'})}
+      catch(e){console.error(e);alert('משהו השתבש באישור. נסו שוב בעוד רגע.');ap.disabled=false;ap.textContent='מאשר/ת את ההצעה'}
+    };
+  }
+
+  // ── CONTRACT ──
+  function showContract(doc,justSigned){
+    if(doc.status==='signed'){
+      const after=`<div class="d-sec" style="text-align:center;border-color:#CDEBD8;background:#F4FBF6">
+        ${justSigned?'<div style="font-size:40px">🎉</div><h2 style="justify-content:center;font-size:19px">ההסכם נחתם בהצלחה!</h2><p style="color:var(--t2)">עותק חתום נשלח ללינוי.</p>'
+          :'<h2 style="justify-content:center">✓ ההסכם חתום</h2>'}
+        <button class="d-cta ghost" id="d-pdf" style="margin-top:14px">הורדת עותק חתום (PDF)</button></div>`;
+      app.innerHTML=LDocs.contract(doc,{mode:'view',after});
+      document.getElementById('d-pdf').onclick=e=>download(doc,e.currentTarget);
+      if(justSigned)document.querySelector('.d-sec:last-of-type')?.scrollIntoView({behavior:'smooth',block:'center'});
+      return;
+    }
+    app.innerHTML=LDocs.contract(doc,{mode:'sign'});
+    const acks=[...app.querySelectorAll('.d-ack')];
+    const signer=document.getElementById('d-signer');
+    const go=document.getElementById('d-go'),hint=document.getElementById('d-hint');
+    const pad=document.getElementById('d-pad'),ph=document.getElementById('d-ph');
+    const ctx=pad.getContext('2d');let drawing=false,hasSig=false;
+    const size=()=>{const r=pad.getBoundingClientRect(),d=window.devicePixelRatio||1;if(!r.width)return;
+      pad.width=r.width*d;pad.height=r.height*d;ctx.setTransform(d,0,0,d,0,0);ctx.lineWidth=2.4;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#1b2a6b';hasSig=false;ph.style.display='';check()};
+    new ResizeObserver(size).observe(pad);
+    const pos=e=>{const r=pad.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+    pad.addEventListener('pointerdown',e=>{drawing=true;pad.setPointerCapture(e.pointerId);ctx.beginPath();ctx.moveTo(...pos(e))});
+    pad.addEventListener('pointermove',e=>{if(!drawing)return;ctx.lineTo(...pos(e));ctx.stroke();if(!hasSig){hasSig=true;ph.style.display='none';check()}});
+    ['pointerup','pointercancel'].forEach(t=>pad.addEventListener(t,()=>drawing=false));
+    document.getElementById('d-clear').onclick=()=>{ctx.clearRect(0,0,pad.width,pad.height);hasSig=false;ph.style.display='';check()};
+    function check(){
+      acks.forEach(a=>a.closest('.d-check').classList.toggle('done',a.checked));
+      const ok=acks.every(a=>a.checked)&&signer.value.trim().length>1&&hasSig;
+      go.disabled=!ok;hint.style.visibility=ok?'hidden':'visible';
+    }
+    app.addEventListener('input',check);app.addEventListener('change',check);
+    // Keep the stored signature small: redraw onto a canvas at most 600px wide
+    const sigData=()=>{const w=Math.min(600,pad.width),h=Math.round(pad.height*w/pad.width);
+      const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(pad,0,0,w,h);return c.toDataURL('image/png')};
+    go.onclick=async()=>{
+      go.disabled=true;go.textContent='שולח...';
+      const patch={status:'signed',signerName:signer.value.trim(),signature:sigData(),acks:acks.map(a=>a.checked),signedAt:store.now(),userAgent:navigator.userAgent.slice(0,300)};
+      try{
+        await store.update(doc.id,patch);
+        const fresh=await store.get(doc.id).catch(()=>null);
+        showContract(fresh||{...doc,...patch,signedAt:new Date()},true);
+      }catch(e){console.error(e);alert('החתימה לא נשמרה. בדקו את החיבור לאינטרנט ונסו שוב.');go.textContent='חתימה ושליחה';check()}
+    };
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>

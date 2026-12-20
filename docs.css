@@ -1,0 +1,78 @@
+/* Quote + contract documents. Shared by doc.html (what the client sees) and the dashboard (PDF copies).
+   Everything is scoped under .ldoc so it can't clash with the dashboard's own styles. */
+.ldoc{--or:#EF5A28;--orbg:#FFF3EE;--ink:#161616;--t2:#5d5d5d;--t3:#8f8f8f;--line:#ECECEC;--ok:#1f8a4c;--okbg:#EAF7EF;
+  font-family:'Heebo',sans-serif;color:var(--ink);font-size:15px;line-height:1.65;direction:rtl;text-align:right;
+  max-width:760px;margin:0 auto;background:#fff;border-radius:14px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 30px rgba(0,0,0,.06);overflow:hidden}
+.ldoc *{box-sizing:border-box;margin:0;padding:0}
+.ldoc.flat{border-radius:0;box-shadow:none;width:760px;max-width:none}
+.ldoc h1,.ldoc h2,.ldoc h3,.ldoc .d-sub,.ldoc .d-outro b{font-family:'Rubik','Heebo',sans-serif}
+.ldoc .d-top{height:6px;background:var(--or)}
+.ldoc .d-head{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:28px 40px 22px;border-bottom:1px solid var(--line)}
+.ldoc .d-head img{height:92px}
+.ldoc .d-contact{font-size:13px;color:var(--t2);text-align:left;direction:ltr;line-height:1.8}
+.ldoc .d-body{padding:30px 40px 36px}
+.ldoc h1{font-size:26px;font-weight:800;letter-spacing:-.3px}
+.ldoc .d-meta{color:var(--t3);font-size:13px;margin-top:2px}
+.ldoc .d-parties{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:24px 0}
+.ldoc .d-box{border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:14px}
+.ldoc .d-lbl{font-size:12px;color:var(--t3);font-weight:500}
+.ldoc .d-box b{font-size:15px}
+.ldoc .d-sub{font-weight:700;font-size:16px;margin:26px 0 8px}
+.ldoc .d-summary{background:var(--orbg);border-right:3px solid var(--or);border-radius:8px;padding:14px 16px;font-size:14.5px;white-space:pre-wrap}
+.ldoc .d-facts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.ldoc .d-fact{border:1px solid var(--line);border-radius:10px;padding:10px 12px;text-align:center}
+.ldoc .d-fact b{display:block;font-size:15px}
+.ldoc table{width:100%;border-collapse:collapse;margin-top:6px;font-size:14px}
+.ldoc th{font-size:12px;color:var(--t3);font-weight:500;text-align:right;padding:8px 6px;border-bottom:2px solid var(--or);background:none;text-transform:none;letter-spacing:0;white-space:normal}
+.ldoc td{padding:11px 6px;border-bottom:1px solid var(--line)}
+.ldoc td.n,.ldoc th.n{text-align:left;direction:ltr;white-space:nowrap}
+.ldoc td.q,.ldoc th.q{width:50px;text-align:center}
+.ldoc tr.disc td{color:var(--ok)}
+.ldoc .d-totals{margin-top:14px;margin-right:auto;width:280px;font-size:14px}
+.ldoc .d-totals div{display:flex;justify-content:space-between;padding:5px 6px}
+.ldoc .d-totals .grand{border-top:2px solid var(--ink);margin-top:6px;padding-top:10px;font-size:18px;font-weight:800}
+.ldoc .d-note{font-size:13px;color:var(--t2);margin-top:20px}
+.ldoc .d-mysig{height:58px;border-bottom:1px solid var(--ink);padding:0 10px}
+.ldoc .d-sigline{display:flex;align-items:center;gap:12px;margin-top:22px;font-size:13px;color:var(--t2)}
+.ldoc .d-cta{display:block;width:100%;margin-top:26px;font:inherit;font-weight:800;font-size:16px;padding:15px;border:none;border-radius:12px;background:var(--or);color:#fff;cursor:pointer;text-align:center;text-decoration:none}
+.ldoc .d-cta:disabled{background:#E3E3E3;color:#9a9a9a;cursor:not-allowed}
+.ldoc .d-cta.ghost{background:#fff;color:var(--ink);border:1px solid var(--line);font-weight:700;font-size:14px;padding:12px}
+.ldoc .d-hello{font-size:17px;font-weight:500;margin-top:4px}
+.ldoc .d-sec{border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-top:16px}
+.ldoc .d-sec h2{font-size:16px;font-weight:800;display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.ldoc .d-sec h3{font-size:14.5px;font-weight:700;margin:12px 0 4px}
+.ldoc .d-num{width:26px;height:26px;border-radius:50%;background:var(--or);color:#fff;font-size:13px;display:grid;place-items:center;flex-shrink:0}
+.ldoc .d-sec ul{padding-right:20px}
+.ldoc .d-sec li{margin:4px 0}
+.ldoc .d-sec p+p{margin-top:8px}
+.ldoc .d-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;font-size:14px}
+.ldoc .d-field{display:flex;flex-direction:column;gap:4px}
+.ldoc .d-field input{font:inherit;font-size:15px;padding:10px 12px;border:1px solid #D9D9D9;border-radius:8px;outline:none;direction:rtl}
+.ldoc .d-field input:focus{border-color:var(--or);box-shadow:0 0 0 3px var(--orbg)}
+.ldoc .d-check{display:flex;align-items:center;gap:10px;margin-top:14px;padding:10px 12px;border-radius:8px;background:#FAFAFA;cursor:pointer;font-weight:500;font-size:14px;user-select:none}
+.ldoc .d-check input{width:19px;height:19px;accent-color:var(--or);cursor:pointer;flex-shrink:0}
+.ldoc .d-check.done{background:var(--okbg);color:var(--ok)}
+.ldoc .d-check .tick{width:19px;height:19px;border-radius:4px;background:var(--ok);color:#fff;display:grid;place-items:center;font-size:13px;flex-shrink:0}
+.ldoc .d-pad{margin-top:6px;border:1.5px dashed #CFCFCF;border-radius:10px;position:relative;background:#FCFCFC}
+.ldoc .d-pad canvas{display:block;width:100%;height:150px;touch-action:none;cursor:crosshair}
+.ldoc .d-pad .ph{position:absolute;inset:0;display:grid;place-items:center;color:var(--t3);pointer-events:none;font-size:14px}
+.ldoc .d-clear{font:inherit;font-size:12px;background:none;border:none;color:var(--t2);text-decoration:underline;cursor:pointer;margin-top:6px}
+.ldoc .d-signrow{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.ldoc .d-sigbox{height:150px;display:grid;place-items:center}
+.ldoc .d-sigbox img{max-height:120px;max-width:100%}
+.ldoc .d-outro{text-align:center;margin-top:26px;font-size:16px}
+.ldoc .d-audit{margin-top:22px;padding-top:12px;border-top:1px dashed var(--line);font-size:11.5px;color:var(--t3);text-align:center}
+.ldoc .d-done{text-align:center;padding:16px 0 4px}
+.ldoc .d-done .big{font-size:44px}
+.ldoc .d-foot{background:var(--ink);color:#bbb;font-size:12px;padding:12px 40px;display:flex;justify-content:space-between}
+@media(max-width:640px){
+  .ldoc:not(.flat){border-radius:0}
+  .ldoc:not(.flat) .d-head{padding:20px;flex-direction:column-reverse;align-items:flex-start}
+  .ldoc:not(.flat) .d-head img{height:70px}
+  .ldoc:not(.flat) .d-contact{text-align:right;direction:rtl}
+  .ldoc:not(.flat) .d-body{padding:22px 18px 28px}
+  .ldoc:not(.flat) .d-parties,.ldoc:not(.flat) .d-grid2,.ldoc:not(.flat) .d-signrow{grid-template-columns:1fr}
+  .ldoc:not(.flat) .d-facts{grid-template-columns:1fr 1fr}
+  .ldoc:not(.flat) .d-totals{width:100%}
+  .ldoc:not(.flat) .d-foot{padding:12px 18px}
+}

@@ -19,6 +19,10 @@
 <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" defer></script>
+<link rel="stylesheet" href="docs.css">
+<script src="docs-render.js"></script>
 <script>
 window.FIREBASE_CONFIG = {
   apiKey: "__FIREBASE_API_KEY__",
@@ -35,7 +39,7 @@ if (window.FIREBASE_READY) {
 </script>
 <script src="uploads/leads_embed.js"></script>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&family=Rubik:wght@500;700;800&display=swap');
 *{box-sizing:border-box;margin:0;padding:0}
 :root{
   --bg:#f5f4f1;--surface:#fff;--surface2:#f0ede8;--border:#e8e3db;
@@ -103,6 +107,18 @@ tr:hover td{background:var(--surface2)}
 .fg3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
 .fb{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:center}
 .tabs{display:flex;border-bottom:2px solid var(--border);margin-bottom:18px}
+.modal.doc-modal{max-width:1180px}
+.doc-split{display:grid;grid-template-columns:minmax(300px,1fr) 1.2fr;gap:20px;align-items:start}
+.doc-form .fg{margin-bottom:12px}
+.doc-prev{position:sticky;top:0;min-width:0}
+.doc-form{min-width:0}
+.doc-total{margin:4px 0 10px;padding:10px 12px;background:var(--accentbg);border-radius:8px;font-size:14px}
+.doc-warn{margin-top:8px;padding:8px 11px;border-radius:8px;background:var(--yellowbg);color:#7a5208;font-size:12px}
+.doc-ok{padding:10px 12px;border-radius:8px;background:var(--greenbg);color:var(--green);font-size:13px;font-weight:600}
+.toasts{position:fixed;bottom:18px;left:18px;z-index:1100;display:flex;flex-direction:column;gap:8px}
+.toast{background:#1a1714;color:#fff;padding:12px 14px;border-radius:10px;font-size:14px;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.25);display:flex;gap:12px;align-items:center}
+.toast button{background:none;border:0;color:rgba(255,255,255,.6);font-size:16px;cursor:pointer}
+@media(max-width:900px){.doc-split{grid-template-columns:1fr}.doc-prev{position:static}}
 .tab{padding:9px 18px;cursor:pointer;font-size:13px;font-weight:500;color:var(--text2);border-bottom:2px solid transparent;margin-bottom:-2px;transition:all .15s;white-space:nowrap}
 .tab:hover{color:var(--text)}
 .tab.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:700}
@@ -388,6 +404,7 @@ const Icons={
   events:()=><svg className="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="1" y="3" width="14" height="12" rx="2"/><path d="M1 7h14M5 1v4M11 1v4"/></svg>,
   analytics:()=><svg className="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M1 13l4-5 3 3 4-6 3 3"/></svg>,
   tasks:()=><svg className="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M6 4h8M6 8h8M6 12h8"/><circle cx="3" cy="4" r="1"/><circle cx="3" cy="8" r="1"/><circle cx="3" cy="12" r="1"/></svg>,
+  contracts:()=><svg className="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M4 1h6l3 3v11H4z"/><path d="M10 1v3h3M6 8h5M6 11h3"/></svg>,
   nurture:()=><svg className="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M8 13.5S2 10 2 6a3 3 0 0 1 6-1 3 3 0 0 1 6 1c0 4-6 7.5-6 7.5z"/></svg>,
 };
 
@@ -480,12 +497,20 @@ function ReminderBanner({leads}){
 function LeadFormModal({lead,onSave,onClose}){
   const blank={name:'',source:'קמפיין מטא',answered:'',temp:'',eventType:'רווקות',status:'open',lostReason:'',
     amount:0,advance:0,advanceDone:false,eventDate:'',location:'',notes:'',followDate:'',weddingDate:'',phone:'',instagram:'',
-    createdAt:new Date().toISOString().split('T')[0],brideName:'',guideName:''};
+    createdAt:new Date().toISOString().split('T')[0],brideName:'',guideName:'',company:'',people:'',startTime:'',address:'',duration:60};
   const [f,setF]=useState(()=>lead?{...lead,answered:normAnswered(lead.answered),temp:lead.temp||''}:blank);
   const s=(k,v)=>setF(p=>({...p,[k]:v}));
   // Track "other reason" mode separately so spaces in custom text are preserved
   const [otherMode,setOtherMode]=useState(()=>!!(lead?.lostReason&&!LOST_REASONS.includes(lead.lostReason)));
   const balance=f.advanceDone?(f.amount-(f.advance||0)):f.amount;
+  const {open:openDoc}=React.useContext(DocsCtx);
+  // Save the lead as it is in the form, then open the quote / contract window for it
+  const saveAndOpen=(e,kind)=>{
+    const form=e.currentTarget.form;
+    if(form&&!form.reportValidity())return;
+    const l={...f,id:f.id||uid()};
+    onSave(l);openDoc(kind,l);
+  };
   return(
     <div className="modal-ov" onClick={e=>e.target===e.currentTarget&&onClose()}>
       <div className="modal">
@@ -543,6 +568,7 @@ function LeadFormModal({lead,onSave,onClose}){
               <label className="fl" style={{color:'var(--blue)',fontWeight:700}}>מתי לעשות פולו אפ? *</label>
               <input type="date" className="fi" value={f.followDate||''} onChange={e=>s('followDate',e.target.value)} required/>
               <div style={{fontSize:11,color:'var(--text2)',marginTop:6,lineHeight:1.5}}>בתאריך הזה תיווצר משימה ותקבלי התראה</div>
+              <button type="button" className="btn btn-s btn-sm" style={{marginTop:10}} onClick={e=>saveAndOpen(e,'quote')}>📄 שמירה ויצירת הצעת מחיר</button>
             </div>}
 
             {/* Basic event fields shown for all statuses */}
@@ -563,6 +589,8 @@ function LeadFormModal({lead,onSave,onClose}){
                 <div className="fg"><label className="fl">שם בעל האירוע</label><input className="fi" value={f.brideName||''} onChange={e=>s('brideName',e.target.value)} placeholder="שם בעל האירוע"/></div>
                 <div className="fg"><label className="fl">תאריך האירוע</label><input type="date" className="fi" value={f.eventDate} onChange={e=>s('eventDate',e.target.value)}/></div>
                 <div className="fg"><label className="fl">מקום בארץ</label><input className="fi" value={f.location} onChange={e=>s('location',e.target.value)} placeholder="עיר / אזור..."/></div>
+                <div className="fg"><label className="fl">שעת תחילת המופע</label><input type="time" className="fi" value={f.startTime||''} onChange={e=>s('startTime',e.target.value)}/></div>
+                <div className="fg"><label className="fl">כתובת האירוע (להסכם)</label><input className="fi" value={f.address||''} onChange={e=>s('address',e.target.value)} placeholder="רחוב, מספר, עיר"/></div>
                 {WEDDING_TYPES.includes(f.eventType)&&<div className="fg"><label className="fl">תאריך החתונה</label><input type="date" className="fi" value={f.weddingDate||''} onChange={e=>s('weddingDate',e.target.value)}/></div>}
               </div>
               <div className="sec" style={{marginTop:2}}>תשלומים</div>
@@ -580,8 +608,18 @@ function LeadFormModal({lead,onSave,onClose}){
                 <input type="checkbox" checked={f.advanceDone||false} onChange={e=>s('advanceDone',e.target.checked)} style={{width:16,height:16}}/>
                 מקדמה שולמה — לנכות מהיתרה
               </label>
+              <div style={{background:'var(--accentbg)',borderRadius:8,padding:'12px 14px',marginBottom:14,display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>
+                <span style={{fontSize:13,flex:1,minWidth:180}}>האירוע נסגר — אפשר לשלוח ללקוח הסכם התקשרות לחתימה</span>
+                <button type="button" className="btn btn-p btn-sm" onClick={e=>saveAndOpen(e,'contract')}>✍️ שמירה ושליחת הסכם</button>
+              </div>
             </>}
 
+            <div className="sec" style={{marginTop:2}}>להצעת מחיר ולהסכם</div>
+            <div className="fg3">
+              <div className="fg"><label className="fl">שם הלקוח / חברה</label><input className="fi" value={f.company||''} onChange={e=>s('company',e.target.value)} placeholder={f.name||'כמו שם הליד'}/></div>
+              <div className="fg"><label className="fl">כמות משתתפים</label><input type="number" min={0} className="fi" value={f.people||''} onChange={e=>s('people',e.target.value)}/></div>
+              <div className="fg"><label className="fl">משך המופע (דק')</label><input type="number" min={0} className="fi" value={f.duration||60} onChange={e=>s('duration',+e.target.value)}/></div>
+            </div>
             <div className="fg"><label className="fl">הערות</label><textarea className="fi" rows={2} value={f.notes} onChange={e=>s('notes',e.target.value)} style={{resize:'vertical'}}/></div>
           </div>
           <div className="mf"><button type="submit" className="btn btn-p">שמור</button><button type="button" className="btn btn-s" onClick={onClose}>ביטול</button></div>
@@ -621,6 +659,7 @@ function LeadDetailModal({lead,onEdit,onClose}){
             </div>
           ))}
           {lead.notes&&<div style={{marginTop:12,fontSize:13,color:'var(--text2)',lineHeight:1.6,whiteSpace:'pre-wrap'}}><strong>הערות:</strong> {lead.notes}</div>}
+          <LeadDocButtons lead={lead}/>
         </div>
         <div className="mf"><button className="btn btn-p btn-sm" onClick={onEdit}>עריכה</button><button className="btn btn-g btn-sm" onClick={onClose}>סגור</button></div>
       </div>
@@ -639,7 +678,7 @@ function EventDetailModal({lead,onEdit,onClose}){
       <div className="modal" style={{maxWidth:500}}>
         <div className="mh"><span className="mt">{lead.name}</span><button className="xbtn" onClick={onClose}>×</button></div>
         <div className="mb">
-          {[['בעל האירוע',lead.brideName||lead.name],['איש הקשר',lead.guideName||'—'],['סוג אירוע',lead.eventType],['תאריך',d?fmtFull(lead.eventDate):'—'],['מקום בארץ',lead.location||'—'],['מקור',lead.source],...(lead.weddingDate?[['תאריך החתונה',fmtFull(lead.weddingDate)]]:[])].map(([k,v])=>(
+          {[['בעל האירוע',lead.brideName||lead.name],['איש הקשר',lead.guideName||'—'],['סוג אירוע',lead.eventType],['תאריך',d?fmtFull(lead.eventDate):'—'],['מקום בארץ',lead.location||'—'],...(lead.address?[['כתובת',lead.address]]:[]),...(lead.startTime?[['שעת התחלה',lead.startTime]]:[]),['מקור',lead.source],...(lead.weddingDate?[['תאריך החתונה',fmtFull(lead.weddingDate)]]:[])].map(([k,v])=>(
             <div key={k} style={{display:'flex',gap:10,padding:'9px 0',borderBottom:'1px solid var(--border)',alignItems:'baseline'}}>
               <span style={{fontWeight:600,fontSize:13,color:'var(--text2)',minWidth:110}}>{k}</span>
               <span style={{fontSize:13}}>{v}</span>
@@ -652,6 +691,7 @@ function EventDetailModal({lead,onEdit,onClose}){
             <div className="bal-row"><span style={{fontWeight:700}}>יתרה לתשלום</span><span style={{fontWeight:800,fontSize:16,color:balance>0?'var(--red)':'var(--green)'}}>₪{balance.toLocaleString()}</span></div>
           </div>
           {lead.notes&&<div style={{marginTop:12,fontSize:13,color:'var(--text2)',lineHeight:1.6}}><strong>הערות:</strong> {lead.notes}</div>}
+          <LeadDocButtons lead={lead} contract/>
           {d&&<div style={{marginTop:14}}>
             <button className="btn btn-s btn-sm" onClick={()=>{
               const url=`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(lead.eventType+' — '+(lead.brideName||lead.name))}&dates=${d.toISOString().replace(/[-:]/g,'').split('.')[0]}Z/${d.toISOString().replace(/[-:]/g,'').split('.')[0]}Z&location=${encodeURIComponent(lead.location||'')}`;
@@ -1080,6 +1120,7 @@ function LeadsPage({leads,setTasks,onAdd,onEdit,onDelete,onDeleteMany}){
     return !q||l.name.toLowerCase().includes(q)||(l.location||'').includes(q)||(l.brideName||'').includes(q);
   }).sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
 
+  const {open:openDoc}=React.useContext(DocsCtx);
   const handleSave=(lead)=>{
     const prev=editL;
     // Marked far while the event is already close: keep it far instead of auto-waking it to follow-up
@@ -1157,7 +1198,7 @@ function LeadsPage({leads,setTasks,onAdd,onEdit,onDelete,onDeleteMany}){
         <table>
           <thead><tr>
             <th style={{width:36}}><input type="checkbox" checked={filtered.length>0&&filtered.every(l=>selected.has(l.id))} onChange={e=>{const all=new Set(selected);if(e.target.checked)filtered.forEach(l=>all.add(l.id));else filtered.forEach(l=>all.delete(l.id));setSelected(all)}} style={{cursor:'pointer'}}/></th>
-            <th>שם ליד</th><th>תאריך פניה</th><th>סטטוס</th><th>ענתה</th><th>מקור</th><th>סוג</th><th>תאריך אירוע</th><th>לתשלום</th><th>שם הכלה</th><th>הערות</th><th style={{width:80}}></th>
+            <th>שם ליד</th><th>תאריך פניה</th><th>סטטוס</th><th>ענתה</th><th>מקור</th><th>סוג</th><th>תאריך אירוע</th><th>לתשלום</th><th>שם הכלה</th><th>הערות</th><th style={{width:110}}></th>
           </tr></thead>
           <tbody>{filtered.map(l=>{
             const total=l.amount||0;
@@ -1175,6 +1216,9 @@ function LeadsPage({leads,setTasks,onAdd,onEdit,onDelete,onDeleteMany}){
               <td style={{fontSize:12,color:'var(--text2)'}}>{l.brideName||'—'}</td>
               <td style={{fontSize:11,color:'var(--text2)',maxWidth:160,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}} title={l.notes}>{l.notes||'—'}</td>
               <td onClick={e=>e.stopPropagation()}><div style={{display:'flex',gap:3}}>
+                {l.status==='closed'
+                  ?<button className="btn btn-icon btn-g" onClick={()=>openDoc('contract',l)} title="הסכם התקשרות">✍️</button>
+                  :<button className="btn btn-icon btn-g" onClick={()=>openDoc('quote',l)} title="הצעת מחיר">📄</button>}
                 <button className="btn btn-icon btn-g" onClick={()=>{setEditL(l);setShowForm(true)}} title="עריכה">✎</button>
                 <button className="btn btn-icon btn-g" style={{color:'var(--red)'}} onClick={()=>{if(confirm('למחוק?'))onDelete(l.id)}}>✕</button>
               </div></td>
@@ -1213,6 +1257,7 @@ function EventsPage({leads,onEdit}){
     const d=l.eventDate?new Date(l.eventDate):null;
     const days=d?Math.ceil((d-now)/86400000):null;
     const balance=l.advanceDone?((l.amount||0)-(l.advance||0)):(l.amount||0);
+    const {contract}=useLeadDocs(l.id);
     return <div className="event-card" style={dim?{opacity:.65}:{}} onClick={()=>setViewL(l)}>
       {d?<div className="edate-box" style={dim?{background:'var(--surface2)',borderColor:'var(--border)'}:{}}>
         <div className="edate-day" style={dim?{color:'var(--text3)'}:{}}>{d.getDate()}</div>
@@ -1225,6 +1270,7 @@ function EventsPage({leads,onEdit}){
           {l.amount>0&&<span className="badge bg">₪{l.amount.toLocaleString()}</span>}
           {balance>0&&<span className="badge br">יתרה: ₪{balance.toLocaleString()}</span>}
           {l.advanceDone&&l.advance>0&&<span className="badge bb">מקדמה ✓</span>}
+          <DocBadge doc={contract}/>
         </div>
       </div>
       {days!==null&&<div style={{textAlign:'center',minWidth:38,flexShrink:0}}>
@@ -1611,6 +1657,434 @@ function Tasks({tasks,setTasks,leads,onRebuild}){
   );
 }
 
+// ── QUOTES & CONTRACTS ───────────────────────────────────────────
+// Each quote/contract the client opens lives in the top-level "docs" collection, under an
+// unguessable id: the client's page (doc.html) reads it by that id and may only add a signature
+// or an approval to it (see firestore.rules). Without Firebase (local testing) they live in localStorage.
+const DOCS_LOCAL_KEY='biz_docs_local';
+const DOC_BASE=location.href.replace(/[?#].*$/,'').replace(/[^/]*$/,'');
+const docLink=id=>`${DOC_BASE}doc.html?id=${id}`;
+function newDocId(){const a=new Uint8Array(16);crypto.getRandomValues(a);return [...a].map(b=>b.toString(16).padStart(2,'0')).join('')}
+const DocStore={
+  remote:()=>!!window.FIREBASE_READY,
+  now(){return this.remote()?firebase.firestore.FieldValue.serverTimestamp():new Date().toISOString()},
+  async set(id,data){
+    const clean=JSON.parse(JSON.stringify(data));
+    if(this.remote()){
+      if(data.updatedAt)clean.updatedAt=firebase.firestore.FieldValue.serverTimestamp();
+      if(data.createdAt)clean.createdAt=data.createdAt;
+      return firebase.firestore().collection('docs').doc(id).set(clean,{merge:true});
+    }
+    const all=load(DOCS_LOCAL_KEY,{});all[id]={...all[id],...clean};save(DOCS_LOCAL_KEY,all);
+    window.dispatchEvent(new Event('local-docs'));
+  },
+  watch(uid,cb){
+    if(this.remote()){
+      if(!uid)return()=>{};
+      return firebase.firestore().collection('docs').where('owner','==',uid)
+        .onSnapshot(s=>cb(s.docs.map(d=>({id:d.id,...d.data({serverTimestamps:'estimate'})}))),err=>console.error('Docs listen error:',err));
+    }
+    const read=()=>cb(Object.entries(load(DOCS_LOCAL_KEY,{})).map(([id,d])=>({id,...d})));
+    read();
+    // The client's page (another tab) writes signatures straight to localStorage
+    const t=setInterval(read,3000);
+    window.addEventListener('local-docs',read);window.addEventListener('storage',read);
+    return()=>{clearInterval(t);window.removeEventListener('local-docs',read);window.removeEventListener('storage',read)};
+  },
+};
+const docTime=d=>LDocs.toDate(d?.signedAt||d?.approvedAt||d?.updatedAt||d?.createdAt)||new Date(0);
+const byNewest=(a,b)=>(LDocs.toDate(b.createdAt)||0)-(LDocs.toDate(a.createdAt)||0);
+const DOC_STATUS={quote:{sent:['נשלחה','bb'],approved:['אושרה ✓','bg']},contract:{sent:['נשלח, ממתין לחתימה','by'],signed:['נחתם ✓','bg']}};
+function DocBadge({doc,short}){
+  if(!doc)return null;
+  const [t,c]=DOC_STATUS[doc.type]?.[doc.status]||[doc.status,'bb'];
+  return <span className={`badge ${c}`}>{short?'':(doc.type==='quote'?'הצעה: ':'הסכם: ')}{t}</span>;
+}
+
+const DocsCtx=React.createContext({docs:[],forLead:()=>({}),open:()=>{}});
+function useLeadDocs(leadId){
+  const {docs}=React.useContext(DocsCtx);
+  return useMemo(()=>{
+    const mine=docs.filter(d=>d.leadId===leadId).sort(byNewest);
+    return{quote:mine.find(d=>d.type==='quote'),contract:mine.find(d=>d.type==='contract')};
+  },[docs,leadId]);
+}
+
+// Open WhatsApp at once (so the browser doesn't block the window), then point it at the message once saved
+function openWa(){return window.open('about:blank','_blank')}
+function goWa(win,phone,text){
+  const url=`https://wa.me/${phone?waPhone(phone):''}?text=${encodeURIComponent(text)}`;
+  if(win&&!win.closed)win.location.href=url;else window.open(url,'_blank');
+}
+async function downloadPdf(doc){
+  const blob=await LDocs.pdfBlob(doc);
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=LDocs.fileName(doc);a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+}
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch{prompt('העתיקי את הקישור:',t);return false}}
+const firstName=s=>String(s||'').trim().split(/\s+/)[0]||'';
+
+// Scaled preview whose box shrinks to the scaled height
+function ScaledDoc({html}){
+  const outer=useRef(),inner=useRef();
+  const [h,setH]=useState(600);const [sc,setSc]=useState(.6);
+  useEffect(()=>{
+    const fit=()=>{if(!outer.current||!inner.current)return;const s=Math.min(1,outer.current.clientWidth/760);setSc(s);setH(inner.current.scrollHeight*s)};
+    fit();const ro=new ResizeObserver(fit);ro.observe(outer.current);ro.observe(inner.current);return()=>ro.disconnect();
+  },[html]);
+  return <div ref={outer} style={{width:'100%',height:h,overflow:'hidden',borderRadius:10,background:'#F6F5F3',border:'1px solid var(--border)'}}>
+    <div ref={inner} style={{width:760,transform:`scale(${sc})`,transformOrigin:'top right'}} dangerouslySetInnerHTML={{__html:html}}/>
+  </div>;
+}
+
+function quoteDefaults(lead){
+  const q=lead.quote||{};
+  const type=lead.eventType&&lead.eventType!=='אחר'?lead.eventType:'אירוע';
+  return{
+    to:q.to??(lead.company||lead.name||''),contact:q.contact??(lead.guideName||''),
+    title:q.title??`הצעת מחיר עבור מופע קומי ל${type}`,summary:q.summary??LDocs.DEFAULT_SUMMARY,
+    eventDate:lead.eventDate||'',location:lead.address||lead.location||'',people:lead.people||'',
+    qty:q.qty??1,price:q.price??(lead.amount||''),duration:lead.duration||60,
+    travel:q.travel??0,discount:q.discount??0,discountType:q.discountType||'ils',validDays:q.validDays??14,
+  };
+}
+
+function QuoteModal({lead,onSaveLead,onClose,uid,tweaks,setTweaks}){
+  const {quote:existing,contract}=useLeadDocs(lead.id);
+  const [f,setF]=useState(()=>quoteDefaults(lead));
+  const [busy,setBusy]=useState('');
+  const s=(k,v)=>setF(p=>({...p,[k]:v}));
+  const reuse=existing&&existing.status==='sent'?existing:null;
+  const no=reuse?.data?.no||tweaks.nextQuoteNo||314;
+  const today=todayStr();
+  const data={no,issued:today,validUntil:f.validDays?addDays(new Date(today),+f.validDays):'',to:f.to,contact:f.contact,title:f.title,summary:f.summary,
+    eventDate:f.eventDate,location:f.location,people:f.people,items:[{qty:+f.qty||1,desc:`מופע קומי, ${f.duration} דק'`,price:+f.price||0}],
+    travel:+f.travel||0,discount:+f.discount||0,discountType:f.discountType};
+  const totals=LDocs.quoteTotals(data);
+  const doc={id:reuse?.id||'',type:'quote',data,mySig:tweaks.signature||''};
+
+  const persist=async()=>{
+    const id=reuse?.id||newDocId();
+    const full={owner:uid||'local',type:'quote',leadId:lead.id,status:'sent',data,mySig:tweaks.signature||'',updatedAt:DocStore.now(),
+      ...(reuse?{}:{createdAt:DocStore.now()}),...(contract?{contractId:contract.id}:{})};
+    await DocStore.set(id,full);
+    if(!reuse)setTweaks(p=>({...p,nextQuoteNo:(+no)+1}));
+    onSaveLead({...lead,quote:{to:f.to,contact:f.contact,title:f.title,summary:f.summary,qty:f.qty,price:f.price,travel:f.travel,discount:f.discount,discountType:f.discountType,validDays:f.validDays},
+      people:f.people,duration:f.duration,amount:totals.total}); // the contract takes its price from here
+    return{...full,id};
+  };
+  const act=async(kind)=>{
+    const win=kind==='wa'||kind==='open'?openWa():null;
+    setBusy(kind);
+    try{
+      const saved=await persist();
+      const link=docLink(saved.id);
+      if(kind==='wa')goWa(win,lead.phone,`היי ${firstName(f.contact||lead.name)} 😊\nמצרפת את הצעת המחיר למופע הקומי. אפשר לעבור עליה ולאשר ישירות מהקישור:\n${link}`);
+      if(kind==='open'){if(win)win.location.href=link;else window.open(link,'_blank')}
+      if(kind==='copy')await copyText(link);
+      if(kind==='pdf')await downloadPdf(saved);
+      if(kind!=='pdf')onClose();
+    }catch(err){console.error(err);if(win)win.close();alert('השמירה נכשלה: '+err.message)}
+    setBusy('');
+  };
+
+  return(
+    <div className="modal-ov" onClick={e=>e.target===e.currentTarget&&onClose()}>
+      <div className="modal doc-modal">
+        <div className="mh"><span className="mt">📄 הצעת מחיר — {lead.name}</span><button className="xbtn" onClick={onClose}>×</button></div>
+        <div className="mb doc-split">
+          <div className="doc-form">
+            {existing&&<div style={{marginBottom:10}}><DocBadge doc={existing}/>{existing.status==='approved'&&<span style={{fontSize:12,color:'var(--text2)',marginRight:6}}>שליחה עכשיו תפיק הצעה חדשה ({no})</span>}</div>}
+            <div className="fg2">
+              <div className="fg"><label className="fl">לכבוד</label><input className="fi" value={f.to} onChange={e=>s('to',e.target.value)}/></div>
+              <div className="fg"><label className="fl">איש קשר</label><input className="fi" value={f.contact} onChange={e=>s('contact',e.target.value)}/></div>
+            </div>
+            <div className="fg"><label className="fl">כותרת</label><input className="fi" value={f.title} onChange={e=>s('title',e.target.value)}/></div>
+            <div className="fg"><label className="fl">סיכום ההצעה</label><textarea className="fi" rows={3} value={f.summary} onChange={e=>s('summary',e.target.value)} style={{resize:'vertical'}}/></div>
+            <div className="fg3">
+              <div className="fg"><label className="fl">תאריך האירוע</label><input type="date" className="fi" value={f.eventDate} onChange={e=>s('eventDate',e.target.value)}/></div>
+              <div className="fg"><label className="fl">מקום</label><input className="fi" value={f.location} onChange={e=>s('location',e.target.value)}/></div>
+              <div className="fg"><label className="fl">כמות משתתפים</label><input type="number" min={0} className="fi" value={f.people} onChange={e=>s('people',e.target.value)}/></div>
+            </div>
+            <div className="sec">מחיר</div>
+            <div className="fg3">
+              <div className="fg"><label className="fl">מחיר מופע (₪)</label><input type="number" min={0} className="fi" value={f.price} onChange={e=>s('price',e.target.value)}/></div>
+              <div className="fg"><label className="fl">כמות מופעים</label><input type="number" min={1} className="fi" value={f.qty} onChange={e=>s('qty',e.target.value)}/></div>
+              <div className="fg"><label className="fl">משך (דק')</label><input type="number" min={0} className="fi" value={f.duration} onChange={e=>s('duration',e.target.value)}/></div>
+              <div className="fg"><label className="fl">נסיעות (₪, 0 = כלול)</label><input type="number" min={0} className="fi" value={f.travel} onChange={e=>s('travel',e.target.value)}/></div>
+              <div className="fg"><label className="fl">הנחה</label>
+                <div style={{display:'flex',gap:6}}>
+                  <input type="number" min={0} className="fi" style={{flex:1,minWidth:0}} value={f.discount} onChange={e=>s('discount',e.target.value)}/>
+                  <select className="fi" style={{width:62}} value={f.discountType} onChange={e=>s('discountType',e.target.value)}><option value="ils">₪</option><option value="pct">%</option></select>
+                </div>
+              </div>
+              <div className="fg"><label className="fl">תוקף (ימים)</label><input type="number" min={0} className="fi" value={f.validDays} onChange={e=>s('validDays',e.target.value)}/></div>
+            </div>
+            <div className="doc-total">סה"כ לתשלום: <b>₪{totals.total.toLocaleString()}</b></div>
+            {!lead.phone&&<div className="doc-warn">אין טלפון בליד — וואטסאפ ייפתח בלי נמען</div>}
+            {!tweaks.signature&&<div className="doc-warn">עוד לא העלית את החתימה שלך (בדף "הסכמים")</div>}
+          </div>
+          <div className="doc-prev"><ScaledDoc html={LDocs.quote(doc)}/></div>
+        </div>
+        <div className="mf" style={{flexWrap:'wrap'}}>
+          <button className="btn btn-sm" style={{background:'#25D366',color:'#fff'}} disabled={!!busy} onClick={()=>act('wa')}>{busy==='wa'?'שומר...':'שליחה בוואטסאפ'}</button>
+          <button className="btn btn-s btn-sm" disabled={!!busy} onClick={()=>act('copy')}>העתקת קישור</button>
+          <button className="btn btn-s btn-sm" disabled={!!busy} onClick={()=>act('open')}>פתיחה</button>
+          <button className="btn btn-s btn-sm" disabled={!!busy} onClick={()=>act('pdf')}>{busy==='pdf'?'מכין PDF...':'הורדת PDF'}</button>
+          <button className="btn btn-g btn-sm" onClick={onClose}>סגירה</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ContractModal({lead,onSaveLead,onClose,uid,tweaks}){
+  const {quote,contract:existing}=useLeadDocs(lead.id);
+  const signed=existing?.status==='signed';
+  const [f,setF]=useState(()=>({client:lead.company||lead.name||'',contact:lead.guideName||'',eventDate:lead.eventDate||'',startTime:lead.startTime||'',
+    address:lead.address||'',duration:lead.duration||60,amount:lead.amount||0,advance:lead.advance||0}));
+  const [busy,setBusy]=useState('');
+  const [fresh,setFresh]=useState(false); // make a new version after a signed one
+  const s=(k,v)=>setF(p=>({...p,[k]:v}));
+  const data={client:f.client,contact:f.contact,eventDate:f.eventDate,startTime:f.startTime,address:f.address,duration:+f.duration||60,amount:+f.amount||0,advance:+f.advance||0};
+  const missing=[['client','שם הלקוח'],['eventDate','תאריך'],['startTime','שעת התחלה'],['address','כתובת'],['amount','מחיר']].filter(([k])=>!data[k]).map(x=>x[1]);
+  const showSigned=signed&&!fresh;
+  const doc=showSigned?existing:{id:'',type:'contract',status:'sent',data,mySig:tweaks.signature||''};
+
+  const persist=async()=>{
+    const reuse=existing&&existing.status==='sent'?existing:null;
+    const id=reuse?.id||newDocId();
+    const full={owner:uid||'local',type:'contract',leadId:lead.id,status:'sent',data,mySig:tweaks.signature||'',updatedAt:DocStore.now(),...(reuse?{}:{createdAt:DocStore.now()})};
+    await DocStore.set(id,full);
+    // A pending quote for this lead now leads the client straight to the contract once approved
+    if(quote)await DocStore.set(quote.id,{contractId:id}).catch(()=>{});
+    onSaveLead({...lead,company:f.client===lead.name?(lead.company||''):f.client,guideName:f.contact,eventDate:f.eventDate,startTime:f.startTime,address:f.address,duration:data.duration,amount:data.amount,advance:data.advance});
+    setFresh(false);
+    return{...full,id};
+  };
+  const act=async(kind)=>{
+    if(kind!=='pdf'&&missing.length&&!confirm(`חסרים פרטים: ${missing.join(', ')}. לשלוח בכל זאת?`))return;
+    const win=kind==='wa'||kind==='open'?openWa():null;
+    setBusy(kind);
+    try{
+      const saved=showSigned?existing:await persist();
+      const link=docLink(saved.id);
+      if(kind==='wa')goWa(win,lead.phone,`היי ${firstName(f.contact||lead.name)} 😊\nמצרפת את הסכם ההתקשרות למופע. אפשר לקרוא, למלא ולחתום ישירות מהקישור:\n${link}`);
+      if(kind==='open'){if(win)win.location.href=link;else window.open(link,'_blank')}
+      if(kind==='copy')await copyText(link);
+      if(kind==='pdf')await downloadPdf(saved);
+      if(kind==='wa'||kind==='open')onClose();
+    }catch(err){console.error(err);if(win)win.close();alert('הפעולה נכשלה: '+err.message)}
+    setBusy('');
+  };
+  const inp=(k,label,props={})=><div className="fg"><label className="fl">{label}</label><input className="fi" disabled={showSigned} value={f[k]} onChange={e=>s(k,e.target.value)} {...props}/></div>;
+
+  return(
+    <div className="modal-ov" onClick={e=>e.target===e.currentTarget&&onClose()}>
+      <div className="modal doc-modal">
+        <div className="mh"><span className="mt">✍️ הסכם התקשרות — {lead.brideName||lead.name}</span><button className="xbtn" onClick={onClose}>×</button></div>
+        <div className="mb doc-split">
+          <div className="doc-form">
+            {existing&&<div style={{marginBottom:12,display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
+              <DocBadge doc={existing}/>
+              {signed&&<span style={{fontSize:12,color:'var(--text2)'}}>על ידי {existing.signerName} · {LDocs.dmyhm(existing.signedAt)}</span>}
+              {existing.status==='sent'&&<span style={{fontSize:12,color:'var(--text2)'}}>עדכון הפרטים כאן מעדכן את אותו קישור</span>}
+            </div>}
+            {showSigned?<>
+              <div className="doc-ok">ההסכם חתום. הפרטים נעולים — אפשר להוריד עותק חתום.</div>
+              <button className="btn btn-s btn-sm" style={{marginTop:10}} onClick={()=>{if(confirm('ליצור הסכם חדש לחתימה? ההסכם החתום יישמר כמו שהוא.'))setFresh(true)}}>יצירת הסכם חדש (גרסה מעודכנת)</button>
+            </>:<>
+              <div className="fg2">
+                {inp('client','שם הלקוח (כפי שיופיע בהסכם)')}
+                {inp('contact','איש הקשר מטעם הלקוח')}
+                {inp('eventDate','תאריך האירוע',{type:'date'})}
+                {inp('startTime','שעת תחילת המופע',{type:'time'})}
+              </div>
+              {inp('address','כתובת האירוע',{placeholder:'רחוב, מספר, עיר'})}
+              <div className="fg3">
+                {inp('amount','מחיר השירות (₪)',{type:'number',min:0})}
+                {inp('advance','מקדמה (₪)',{type:'number',min:0})}
+                {inp('duration','משך המופע (דק\')',{type:'number',min:0})}
+              </div>
+              <div style={{fontSize:11.5,color:'var(--text2)',lineHeight:1.6}}>השינויים כאן נשמרים גם בליד.</div>
+              {missing.length>0&&<div className="doc-warn">חסר: {missing.join(', ')}</div>}
+              {!lead.phone&&<div className="doc-warn">אין טלפון בליד — וואטסאפ ייפתח בלי נמען</div>}
+              {!tweaks.signature&&<div className="doc-warn">עוד לא העלית את החתימה שלך (בדף "הסכמים")</div>}
+            </>}
+          </div>
+          <div className="doc-prev"><ScaledDoc html={LDocs.contract(doc,{mode:'view'})}/></div>
+        </div>
+        <div className="mf" style={{flexWrap:'wrap'}}>
+          {!showSigned&&<button className="btn btn-sm" style={{background:'#25D366',color:'#fff'}} disabled={!!busy} onClick={()=>act('wa')}>{busy==='wa'?'שומר...':(existing?.status==='sent'&&!fresh?'עדכון ושליחה בוואטסאפ':'שליחה בוואטסאפ')}</button>}
+          <button className="btn btn-s btn-sm" disabled={!!busy} onClick={()=>act('copy')}>העתקת קישור</button>
+          <button className="btn btn-s btn-sm" disabled={!!busy} onClick={()=>act('open')}>פתיחה</button>
+          {showSigned&&<button className="btn btn-p btn-sm" disabled={!!busy} onClick={()=>act('pdf')}>{busy==='pdf'?'מכין PDF...':'הורדת עותק חתום (PDF)'}</button>}
+          <button className="btn btn-g btn-sm" onClick={onClose}>סגירה</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Buttons for a lead's detail modal
+function LeadDocButtons({lead,contract:withContract}){
+  const {open}=React.useContext(DocsCtx);
+  const {quote,contract}=useLeadDocs(lead.id);
+  return <div style={{marginTop:14,display:'flex',gap:8,flexWrap:'wrap',alignItems:'center'}}>
+    <button className="btn btn-s btn-sm" onClick={()=>open('quote',lead)}>📄 הצעת מחיר</button>
+    {withContract&&<button className="btn btn-s btn-sm" onClick={()=>open('contract',lead)}>✍️ הסכם התקשרות</button>}
+    <DocBadge doc={quote}/>{withContract&&<DocBadge doc={contract}/>}
+  </div>;
+}
+
+// ── Saving signed contracts into a folder on the computer ──
+// Chrome/Edge on a computer can write into a folder the user picked once. The folder handle is
+// kept in IndexedDB; after a browser restart Chrome asks again, which needs a click.
+const CAN_SAVE_FOLDER='showDirectoryPicker' in window;
+const SAVED_KEY='biz_saved_docs';
+const backupKey=d=>`${d.id}:${d.status}:${d.status==='sent'?(LDocs.toDate(d.updatedAt)?.getTime()||0):''}`;
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('biz-dashboard',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function kvGet(k){const db=await idb();return new Promise(res=>{const r=db.transaction('kv').objectStore('kv').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>res(undefined)})}
+async function kvSet(k,v){const db=await idb();return new Promise(res=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=res})}
+function useContractFolder(docs){
+  const [dir,setDir]=useState(null);
+  const [perm,setPerm]=useState('none'); // none | granted | prompt
+  const [saved,setSaved]=useState(()=>load(SAVED_KEY,[]));
+  const busy=useRef(false);
+  useEffect(()=>{if(!CAN_SAVE_FOLDER)return;kvGet('contractsDir').then(async h=>{if(!h)return;setDir(h);setPerm(await h.queryPermission({mode:'readwrite'}))}).catch(()=>{})},[]);
+  // Signed contracts, and every quote (again when it changes or gets approved, overwriting its file)
+  const pending=docs.filter(d=>(d.type==='quote'||d.status==='signed')&&!saved.includes(backupKey(d)));
+  const writeAll=async(h=dir)=>{
+    if(!h||busy.current)return;
+    busy.current=true;
+    const done=[];
+    try{
+      for(const d of pending){
+        const blob=await LDocs.pdfBlob(d);
+        const sub=await h.getDirectoryHandle(d.type==='quote'?'הצעות מחיר':'הסכמים חתומים',{create:true});
+        const fh=await sub.getFileHandle(LDocs.fileName(d),{create:true});
+        const w=await fh.createWritable();await w.write(blob);await w.close();
+        done.push(backupKey(d));
+      }
+    }catch(err){console.error('Folder save failed:',err)}
+    if(done.length){const next=[...new Set([...load(SAVED_KEY,[]),...done])];save(SAVED_KEY,next);setSaved(next)}
+    busy.current=false;
+  };
+  useEffect(()=>{if(perm==='granted'&&pending.length)writeAll()},[perm,pending.length]);
+  const choose=async()=>{
+    try{
+      const h=await window.showDirectoryPicker({id:'contracts',mode:'readwrite',startIn:'documents'});
+      await kvSet('contractsDir',h);setDir(h);setPerm('granted');
+    }catch(err){if(err.name!=='AbortError')alert('לא הצלחתי לבחור תיקייה: '+err.message)}
+  };
+  const allow=async()=>{if(!dir)return;const p=await dir.requestPermission({mode:'readwrite'});setPerm(p);if(p==='granted')writeAll(dir)};
+  const saveAllAgain=async()=>{save(SAVED_KEY,[]);setSaved([])};
+  return{supported:CAN_SAVE_FOLDER,dir,perm,pending,saved,choose,allow,saveAllAgain};
+}
+
+// Toast when a client signs or approves while the dashboard is open
+function useDocEvents(docs,loaded){
+  const [toasts,setToasts]=useState([]);
+  useEffect(()=>{
+    if(!loaded)return;
+    const key='biz_seen_docs';
+    const done=docs.filter(d=>d.status==='signed'||d.status==='approved').map(d=>d.id+':'+d.status);
+    const seen=load(key,null);
+    if(seen===null){save(key,done);return} // first run on this device: don't flood
+    const fresh=docs.filter(d=>(d.status==='signed'||d.status==='approved')&&!seen.includes(d.id+':'+d.status));
+    if(!fresh.length)return;
+    save(key,[...new Set([...seen,...done])]);
+    setToasts(p=>[...p,...fresh.map(d=>({id:d.id,text:d.type==='contract'?`✍️ ${d.data?.client||'הלקוח'} חתמו על ההסכם!`:`✅ ${d.data?.to||'הלקוח'} אישרו את הצעת המחיר ${d.data?.no||''}`}))]);
+  },[docs,loaded]);
+  return[toasts,id=>setToasts(p=>p.filter(t=>t.id!==id))];
+}
+
+function readImageFile(file,maxW=600){
+  return new Promise((res,rej)=>{
+    const img=new Image();
+    img.onload=()=>{const w=Math.min(maxW,img.width),h=Math.round(img.height*w/img.width);
+      const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);res(c.toDataURL('image/png'))};
+    img.onerror=()=>rej(new Error('הקובץ אינו תמונה'));
+    img.src=URL.createObjectURL(file);
+  });
+}
+
+function ContractsPage({docs,leads,tweaks,setTweaks,folder}){
+  const {open}=React.useContext(DocsCtx);
+  const [tab,setTab]=useState('contract');
+  const leadById=useMemo(()=>new Map(leads.map(l=>[l.id,l])),[leads]);
+  const list=docs.filter(d=>tab==='all'||d.type===tab).sort((a,b)=>docTime(b)-docTime(a));
+  const [busy,setBusy]=useState('');
+  const pdf=async d=>{setBusy(d.id);try{await downloadPdf(d)}catch(e){alert('לא הצלחתי להכין PDF: '+e.message)}setBusy('')};
+  const upload=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;
+    try{const data=await readImageFile(file);setTweaks(p=>({...p,signature:data}))}catch(err){alert(err.message)}};
+  const signedCount=docs.filter(d=>d.type==='contract'&&d.status==='signed').length;
+  return(
+    <div>
+      <div className="ph">
+        <div><div className="pt">הסכמים והצעות מחיר</div><div className="ps">{signedCount} הסכמים חתומים · {docs.filter(d=>d.type==='quote').length} הצעות מחיר</div></div>
+      </div>
+      <div className="g2" style={{marginBottom:18}}>
+        <div className="card" style={{padding:18}}>
+          <div className="sec" style={{marginTop:0}}>החתימה שלי</div>
+          <div style={{display:'flex',alignItems:'center',gap:14,flexWrap:'wrap'}}>
+            <div style={{width:180,height:80,border:'1px dashed var(--border)',borderRadius:8,display:'grid',placeItems:'center',background:'#fff'}}>
+              {tweaks.signature?<img src={tweaks.signature} alt="החתימה שלי" style={{maxWidth:170,maxHeight:72}}/>:<span style={{fontSize:12,color:'var(--text3)'}}>אין חתימה</span>}
+            </div>
+            <label className="btn btn-s btn-sm" style={{cursor:'pointer'}}>{tweaks.signature?'החלפה':'העלאת תמונת חתימה'}<input type="file" accept="image/*" hidden onChange={upload}/></label>
+          </div>
+          <div style={{fontSize:11.5,color:'var(--text2)',marginTop:8,lineHeight:1.6}}>מופיעה בכל הצעת מחיר והסכם. עדיף PNG עם רקע שקוף.</div>
+          <div className="sec" style={{marginTop:18}}>מספור הצעות מחיר</div>
+          <div style={{display:'flex',alignItems:'center',gap:8,fontSize:13}}>ההצעה הבאה תקבל מספר
+            <input type="number" className="fi" style={{width:90}} value={tweaks.nextQuoteNo||314} onChange={e=>setTweaks(p=>({...p,nextQuoteNo:+e.target.value||1}))}/></div>
+        </div>
+        <div className="card" style={{padding:18}}>
+          <div className="sec" style={{marginTop:0}}>תיקיית גיבוי במחשב</div>
+          {!folder.supported?<div style={{fontSize:13,color:'var(--text2)',lineHeight:1.7}}>שמירה אוטומטית לתיקייה עובדת בכרום או באדג' במחשב. כאן אפשר להוריד כל הסכם חתום כ-PDF.</div>
+          :!folder.dir?<>
+            <div style={{fontSize:13,color:'var(--text2)',lineHeight:1.7,marginBottom:10}}>בחרי תיקייה פעם אחת, ומאז כל הסכם חתום וכל הצעת מחיר יישמרו אליה כ-PDF (בתיקיות "הסכמים חתומים" ו"הצעות מחיר") כשהדשבורד פתוח במחשב.</div>
+            <button className="btn btn-p btn-sm" onClick={folder.choose}>📁 בחירת תיקייה</button>
+          </>:<>
+            <div style={{fontSize:13,lineHeight:1.8}}>📁 <b>{folder.dir.name}</b></div>
+            {folder.perm==='granted'
+              ?<div style={{fontSize:12.5,color:'var(--green)'}}>{folder.pending.length?`שומר ${folder.pending.length} מסמכים...`:'✓ כל המסמכים נשמרו בתיקייה'}</div>
+              :<button className="btn btn-p btn-sm" style={{marginTop:6}} onClick={folder.allow}>אישור גישה לתיקייה{folder.pending.length?` ושמירת ${folder.pending.length} מסמכים`:''}</button>}
+            <div style={{display:'flex',gap:6,marginTop:10,flexWrap:'wrap'}}>
+              <button className="btn btn-g btn-sm" onClick={folder.choose}>החלפת תיקייה</button>
+              {folder.perm==='granted'&&docs.length>0&&<button className="btn btn-g btn-sm" onClick={folder.saveAllAgain}>שמירת הכל מחדש</button>}
+            </div>
+          </>}
+        </div>
+      </div>
+      <div className="tabs" style={{marginBottom:12}}>
+        {[['contract','הסכמים'],['quote','הצעות מחיר'],['all','הכל']].map(([k,l])=><div key={k} className={`tab ${tab===k?'active':''}`} onClick={()=>setTab(k)}>{l}</div>)}
+      </div>
+      <div className="card"><div style={{overflowX:'auto'}}>
+        {!list.length?<div style={{padding:30,textAlign:'center',color:'var(--text3)',fontSize:13}}>עוד אין מסמכים. שולחים הצעת מחיר או הסכם מתוך הליד או האירוע.</div>:
+        <table>
+          <thead><tr><th>מסמך</th><th>לקוח</th><th>תאריך אירוע</th><th>סכום</th><th>סטטוס</th><th>עדכון אחרון</th><th></th></tr></thead>
+          <tbody>{list.map(d=>{
+            const lead=leadById.get(d.leadId);
+            const amount=d.type==='quote'?LDocs.quoteTotals(d.data||{}).total:d.data?.amount;
+            return <tr key={d.id} className={lead?'row-click':''} onClick={()=>lead&&open(d.type,lead)}>
+              <td style={{whiteSpace:'nowrap',fontWeight:600}}>{d.type==='quote'?`📄 הצעה ${d.data?.no||''}`:'✍️ הסכם'}</td>
+              <td>{d.type==='quote'?d.data?.to:d.data?.client}{d.signerName&&<div style={{fontSize:11,color:'var(--text2)'}}>חתם/ה: {d.signerName}</div>}</td>
+              <td style={{whiteSpace:'nowrap',fontSize:12}}>{d.data?.eventDate?fmt(d.data.eventDate):'—'}</td>
+              <td style={{whiteSpace:'nowrap'}}>{amount?`₪${(+amount).toLocaleString()}`:'—'}</td>
+              <td><DocBadge doc={d} short/>{folder.saved.includes(backupKey(d))&&<span title="נשמר בתיקייה" style={{marginRight:4}}>📁</span>}</td>
+              <td style={{whiteSpace:'nowrap',fontSize:12,color:'var(--text2)'}}>{LDocs.dmyhm(docTime(d))}</td>
+              <td onClick={e=>e.stopPropagation()}><div style={{display:'flex',gap:4}}>
+                <a className="btn btn-g btn-sm" href={docLink(d.id)} target="_blank" rel="noopener">פתיחה</a>
+                <button className="btn btn-g btn-sm" disabled={busy===d.id} onClick={()=>pdf(d)}>{busy===d.id?'...':'PDF'}</button>
+              </div></td>
+            </tr>;
+          })}</tbody>
+        </table>}
+      </div></div>
+    </div>
+  );
+}
+
 // ── APP ──────────────────────────────────────────────────────────
 const TWEAK_DEFAULTS={"businessName":"הסטודיו שלי","accentHue":22};
 
@@ -1914,6 +2388,16 @@ function App(){
   const [nurture,setNurture,nurtureLoaded]=useSyncedState(uid,'nurture',{week:'',ids:[],skipped:[]},'biz_nurture');
   const [tweaks,setTweaks,tweaksLoaded]=useSyncedState(uid,'tweaks',TWEAK_DEFAULTS,'biz_tweaks');
 
+  // Quotes and contracts sent to clients
+  const [docs,setDocs]=useState([]);
+  const [docsLoaded,setDocsLoaded]=useState(false);
+  useEffect(()=>{setDocsLoaded(false);return DocStore.watch(uid,d=>{setDocs(d);setDocsLoaded(true)})},[uid]);
+  const folder=useContractFolder(docs);
+  const [toasts,dropToast]=useDocEvents(docs,docsLoaded);
+  const [docModal,setDocModal]=useState(null); // {kind,leadId}
+  const docsCtx=useMemo(()=>({docs,open:(kind,lead)=>setDocModal({kind,leadId:lead.id})}),[docs]);
+  const saveLead=l=>setLeads(p=>p.map(x=>x.id===l.id?l:x));
+
   const [page,setPage]=useState(()=>new URLSearchParams(location.search).get('page')||localStorage.getItem('biz_page')||'dashboard');
   const [showTweaks,setShowTweaks]=useState(false);
   const [sidebarOpen,setSidebarOpen]=useState(false);
@@ -2033,9 +2517,12 @@ function App(){
     {id:'analytics',l:'ניתוח המרות',Icon:Icons.analytics},
     {id:'tasks',l:'משימות',Icon:Icons.tasks},
     {id:'nurture',l:'נטוורקינג',Icon:Icons.nurture},
+    {id:'contracts',l:'הסכמים',Icon:Icons.contracts},
   ];
+  const modalLead=docModal&&leads.find(l=>l.id===docModal.leadId);
 
   return(
+    <DocsCtx.Provider value={docsCtx}>
     <div className="app">
       <button className="menu-btn" onClick={()=>setSidebarOpen(p=>!p)} aria-label="תפריט">{sidebarOpen?'✕':'☰'}</button>
       <div className={`sidebar-backdrop ${sidebarOpen?'open':''}`} onClick={()=>setSidebarOpen(false)}/>
@@ -2083,7 +2570,14 @@ function App(){
         {page==='analytics'&&<Analytics leads={leads}/>}
         {page==='tasks'&&<Tasks tasks={tasks} setTasks={setTasks} leads={leads} onRebuild={rebuildAllTasks}/>}
         {page==='nurture'&&<NurturePage leads={leads} setLeads={setLeads} batch={nurture} setBatch={setNurture} tweaks={tweaks} setTweaks={setTweaks}/>}
+        {page==='contracts'&&<ContractsPage docs={docs} leads={leads} tweaks={tweaks} setTweaks={setTweaks} folder={folder}/>}
       </main>
+      {modalLead&&docModal.kind==='quote'&&<QuoteModal key={modalLead.id} lead={modalLead} onSaveLead={saveLead} onClose={()=>setDocModal(null)} uid={uid} tweaks={tweaks} setTweaks={setTweaks}/>}
+      {modalLead&&docModal.kind==='contract'&&<ContractModal key={modalLead.id} lead={modalLead} onSaveLead={saveLead} onClose={()=>setDocModal(null)} uid={uid} tweaks={tweaks}/>}
+      {(toasts.length>0||(folder.dir&&folder.perm==='prompt'&&folder.pending.length>0))&&<div className="toasts">
+        {toasts.map(t=><div key={t.id} className="toast"><span>{t.text}</span><button onClick={()=>dropToast(t.id)}>×</button></div>)}
+        {folder.dir&&folder.perm==='prompt'&&folder.pending.length>0&&<div className="toast" style={{cursor:'pointer'}} onClick={folder.allow}>📁 {folder.pending.length} מסמכים מחכים לגיבוי בתיקייה — לחצי לשמירה</div>}
+      </div>}
       {showTweaks&&<div className="tweaks-panel">
         <div style={{fontWeight:700,marginBottom:12,fontSize:13}}>Tweaks</div>
         <div style={{marginBottom:12}}>
@@ -2099,6 +2593,7 @@ function App(){
         </div>
       </div>}
     </div>
+    </DocsCtx.Provider>
   );
 }
 
